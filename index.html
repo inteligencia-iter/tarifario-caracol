@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tarifário - Parque do Caracol / Serra Gaúcha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+<script src="https://unpkg.com/recharts@2/umd/Recharts.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif; }
+  .font-display { font-family: 'Archivo', sans-serif; }
+  .font-mono-data { font-family: 'IBM Plex Mono', 'SF Mono', ui-monospace, monospace; }
+</style>
+</head>
+<body class="bg-[#faf9f7] text-[#000000]">
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo } = React;
+const {
+  ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  Legend, BarChart, Bar, Cell
+} = Recharts;
+
+// ---------------------------------------------------------------------------
+// Identidade visual v1 -- cores extraidas das CSS custom properties reais do
+// site https://parquecaracol.com.br/pt/comprar-ingresso (inspecionado via
+// getComputedStyle em 2026-07-14, nao inventadas):
+//   --primary: #056e39   --primary-light: #259348   --primary-hover: #055e32
+//   --secondary: #fa8316 --dark: #000                --light: #fff
+//   --success: #39b44a   --error: #ec1943            --attention: #facc15
+// Fonte: Archivo (Google Fonts) -- confirmada como a fonte real do site via
+// body { font-family: "Archivo, sans-serif" }. "Americane" (HVD Fonts/Adobe
+// Fonts) foi cogitada mas descartada por nao ser a fonte realmente usada no
+// site do Caracol e por exigir licenca Adobe Fonts -- decisao combinada com
+// o usuario em 2026-07-14.
+// ---------------------------------------------------------------------------
+const PRIMARIO = "#056e39";
+const CORES = {
+  fundo: "#faf9f7",
+  texto: "#000000",
+  textoSuave: "#5f5e5a",
+  linha: "#e8e6e0",
+  primario: PRIMARIO,
+  primarioClaro: "#259348",
+  primarioHover: "#055e32",
+  secundario: "#fa8316",
+  secundarioClaro: "#ffe3c2",
+  sucesso: "#39b44a",
+  erro: "#ec1943",
+  atencao: "#facc15",
+  roxo: "#5b4a8a",
+  concorrentes: {
+    "Parque do Caracol (próprio)": PRIMARIO,
+    "Bondinhos Aéreos - Parques da Serra": "#8a7a4a",
+    "Olivas de Gramado": "#1f5c4d",
+    "Terra Mágica Florybal": "#1e4a68",
+    "Alpen Park": "#5b4a8a",
+    "Le Jardin": "#c2185b",
+  },
+};
+
+function corConcorrente(nome) {
+  return CORES.concorrentes[nome] || "#999";
+}
+
+function formatarMoeda(v) {
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// ---------------------------------------------------------------------------
+// Dados de amostra -- Serra Gaucha ainda nao tem coletor automatizado rodando
+// (so o Rio de Janeiro coleta hoje, ver CONHECIMENTO.md do projeto principal).
+// Os precos abaixo vem da investigacao manual feita ao mapear cada mecanismo
+// em regioes/config_atrativos.py, nao de uma coleta registrada em banco.
+// ---------------------------------------------------------------------------
+const DADOS = {
+  gerado_em: "2026-07-14T00:00:00-03:00",
+  precos: [
+    { concorrente: "Parque do Caracol (próprio)", produto_nome: "Bilhete Caracol (Turista)", categoria: "Adulto", valor: 134.90 },
+    { concorrente: "Parque do Caracol (próprio)", produto_nome: "Bilhete Gaúcho (Residente RS)", categoria: "Adulto", valor: 67.00 },
+    { concorrente: "Bondinhos Aéreos - Parques da Serra", produto_nome: "Ingresso Regular", categoria: "Inteira", valor: 130.00 },
+    { concorrente: "Olivas de Gramado", produto_nome: "Ingresso Adulto", categoria: "Sexta e Sábado (alta)", valor: 139.00 },
+    { concorrente: "Olivas de Gramado", produto_nome: "Ingresso Adulto", categoria: "Domingo a Quinta (baixa)", valor: 119.00 },
+    { concorrente: "Terra Mágica Florybal", produto_nome: "Passaporte", categoria: "Inteira", valor: 180.00 },
+    { concorrente: "Terra Mágica Florybal", produto_nome: "Passaporte", categoria: "Demais categorias", valor: 90.00 },
+    { concorrente: "Alpen Park", produto_nome: "Passaporte (13m+)", categoria: "Alta temporada (jul-2 ago)", valor: 158.90 },
+    { concorrente: "Alpen Park", produto_nome: "Passaporte (13m+)", categoria: "Baixa temporada (a partir de 3 ago)", valor: 148.90 },
+    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Adulto 13-59", valor: 35.00 },
+    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Idoso 60+ / PCD", valor: 25.00 },
+    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Kids 7-12", valor: 25.00 },
+    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Kids 0-6", valor: 0.00 },
+  ],
+};
+
+// Exemplo real de revisao de previsao (vintage chart) -- Bondinho Aereo
+// (Parques da Serra) subiu de R$120 para R$130 em junho/2026, e o reajuste
+// foi RETROATIVO a todo o calendario ate dezembro/2026 (a data de COMPRA
+// determina o preco, nao a data de visita). Ver CONHECIMENTO.md, secao
+// "Preço 'flat que muda de nível' vs. preço por data de visita".
+const REVISAO_PREVISAO = {
+  produto: "Bondinho Aéreo - Ingresso Regular (Parques da Serra)",
+  meses: ["Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"],
+  vintages: [
+    { rotulo: "Consulta de 11/mai", cor: "#259348", valores: [120, 120, 120, 120, 120, 120, 120] },
+    { rotulo: "Consulta de 14/jul", cor: CORES.secundario, valores: [null, 130, 130, 130, 130, 130, 130] },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Layout geral
+// ---------------------------------------------------------------------------
+function Cabecalho() {
+  return (
+    <header style={{ backgroundColor: PRIMARIO }}>
+      <div className="max-w-6xl mx-auto px-6 md:px-12 pt-8 pb-4">
+        <p className="text-xs tracking-[0.15em] uppercase text-white/80 mb-2">
+          Grupo Iter · Inteligência de Mercado
+        </p>
+        <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight text-white">
+          Monitor de Tarifário — Serra Gaúcha (Canela/Gramado, RS)
+        </h1>
+        <p className="text-sm text-white/90 mt-3 max-w-2xl">
+          Acompanhamento de preços de ingressos entre o Parque do Caracol e os
+          principais concorrentes da região. Região mapeada em jul/2026, ainda
+          sem coletor automatizado (ver nota na tabela abaixo).
+        </p>
+      </div>
+    </header>
+  );
+}
+
+function Cartao({ titulo, children, nota }) {
+  return (
+    <div className="bg-white border border-[#e8e6e0] rounded-lg p-5 md:p-6">
+      {titulo && (
+        <div className="flex items-baseline justify-between mb-4">
+          <h3 className="font-display text-sm font-semibold uppercase tracking-wide text-[#5f5e5a]">{titulo}</h3>
+          {nota && <span className="text-xs text-[#5f5e5a]">{nota}</span>}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tarifário completo, com filtro por atrativo
+// ---------------------------------------------------------------------------
+function TabelaCompleta({ precos }) {
+  const [atrativo, setAtrativo] = useState("todos");
+  const atrativos = useMemo(() => [...new Set(precos.map(p => p.concorrente))], [precos]);
+
+  const linhas = useMemo(() => {
+    let base = precos;
+    if (atrativo !== "todos") base = base.filter(p => p.concorrente === atrativo);
+    return [...base].sort((a, b) => a.concorrente.localeCompare(b.concorrente) || a.produto_nome.localeCompare(b.produto_nome));
+  }, [precos, atrativo]);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <select
+          value={atrativo}
+          onChange={e => setAtrativo(e.target.value)}
+          className="text-xs border border-[#e8e6e0] rounded-md px-2 py-1.5 bg-white"
+        >
+          <option value="todos">Todos os atrativos</option>
+          {atrativos.map(a => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <span className="text-xs text-[#5f5e5a] ml-auto">{linhas.length} registro(s)</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-[#e8e6e0] text-left text-xs uppercase tracking-wide text-[#5f5e5a]">
+              <th className="py-2 pr-4">Atrativo</th>
+              <th className="py-2 pr-4">Ingresso</th>
+              <th className="py-2 pr-4">Categoria</th>
+              <th className="py-2 text-right">Preço</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((l, i) => {
+              const dinamico = /alta|baixa|Sexta|Domingo/.test(l.categoria);
+              return (
+                <tr key={i} className="border-b border-[#f2f1ec]">
+                  <td className="py-2 pr-4">
+                    <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: corConcorrente(l.concorrente) }}></span>
+                    {l.concorrente}
+                  </td>
+                  <td className="py-2 pr-4 text-[#5f5e5a]">{l.produto_nome}</td>
+                  <td className="py-2 pr-4 text-[#5f5e5a]">
+                    {l.categoria}
+                    {dinamico && (
+                      <span className="ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#ece8f5]" style={{ color: CORES.roxo }}>
+                        dinâmico
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 text-right font-mono-data">{formatarMoeda(l.valor)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-[#5f5e5a] mt-3 italic">
+        Esta região ainda não tem coletor automatizado — os preços vêm da
+        investigação manual feita ao mapear cada mecanismo (jul/2026), não de
+        uma coleta registrada em banco. "Dinâmico" indica preço que varia por
+        dia da semana ou temporada.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Revisão de previsão (gráfico de "vintages") -- mostra como a expectativa de
+// preço para datas FUTURAS mudou entre duas consultas em datas diferentes.
+// Ver discussão de estratégia visual: cada linha é "o que o calendário
+// mostrava" numa data de consulta específica, plotada contra a data de
+// visita no eixo X. Essencial para casos como o Bondinho Aéreo, cujo reajuste
+// (R$120→R$130) foi retroativo a todo o calendário futuro.
+// ---------------------------------------------------------------------------
+function GraficoRevisaoPrevisao({ dados }) {
+  const serie = dados.meses.map((mes, i) => {
+    const ponto = { mes };
+    dados.vintages.forEach(v => { ponto[v.rotulo] = v.valores[i]; });
+    return ponto;
+  });
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-4 mb-4 text-xs text-[#5f5e5a]">
+        {dados.vintages.map(v => (
+          <span key={v.rotulo} className="flex items-center gap-1.5">
+            <span className="w-3 h-0.5 inline-block" style={{ backgroundColor: v.cor }}></span>
+            {v.rotulo}
+          </span>
+        ))}
+      </div>
+      <ResponsiveContainer width="100%" height={280}>
+        <LineChart data={serie} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={CORES.linha} />
+          <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CORES.textoSuave }} label={{ value: "Data de visita (futura)", position: "insideBottom", offset: -4, fontSize: 11, fill: CORES.textoSuave }} />
+          <YAxis domain={[100, 140]} tick={{ fontSize: 12, fill: CORES.textoSuave }} tickFormatter={v => `R$${v}`} />
+          <Tooltip formatter={(v) => v == null ? "—" : formatarMoeda(v)} contentStyle={{ fontSize: 13, borderRadius: 8 }} />
+          {dados.vintages.map(v => (
+            <Line key={v.rotulo} type="monotone" dataKey={v.rotulo} stroke={v.cor} strokeWidth={2.5} strokeDasharray={v.rotulo.includes("14/jul") ? "6 4" : undefined} dot={{ r: 4, fill: v.cor }} connectNulls />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+      <p className="text-xs text-[#5f5e5a] mt-3 italic">
+        Exemplo real: o {dados.produto} subiu de R$120 para R$130 em junho/2026,
+        e o reajuste foi retroativo a todo o calendário futuro (a data de
+        COMPRA determina o preço, não a data de visita escolhida). Esse tipo
+        de gráfico só fica útil com 3+ coletas semanais reais no histórico —
+        aqui está ilustrado com as duas datas de consulta conhecidas.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// App
+// ---------------------------------------------------------------------------
+function App() {
+  return (
+    <div>
+      <Cabecalho />
+      <main className="max-w-6xl mx-auto px-6 md:px-12 py-8 space-y-6">
+        <Cartao titulo="Tarifário — Parque do Caracol e concorrentes">
+          <TabelaCompleta precos={DADOS.precos} />
+        </Cartao>
+
+        <Cartao titulo="Revisão de previsão de preço (protótipo v1)" nota="gráfico de vintages — cada linha é uma data de consulta">
+          <GraficoRevisaoPrevisao dados={REVISAO_PREVISAO} />
+        </Cartao>
+
+        <footer className="text-xs text-[#5f5e5a] text-center pt-6 pb-4 mt-6 border-t border-[#e8e6e0]">
+          Protótipo v1 — cores e fonte extraídas do site real do Parque do Caracol
+          (parquecaracol.com.br) em 14/07/2026. Dados de concorrentes são
+          investigação manual, não coleta automatizada.
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
