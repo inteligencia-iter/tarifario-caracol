@@ -1,13 +1,31 @@
-# Tarifário — Parque do Caracol / Serra Gaúcha (protótipo v1)
+# Tarifário — Parque do Caracol / Serra Gaúcha (protótipo v2)
 
 Protótipo de dashboard de tarifário para a região Serra Gaúcha (Canela/Gramado, RS),
 com o Parque do Caracol como atrativo próprio do Grupo Iter.
 
+## Novidades da v2
+
+- Os **24 atrativos mapeados** da região aparecem no dropdown (antes só 6
+  apareciam) — os que ainda não têm preço coletado aparecem esmaecidos,
+  marcados como "sem preço coletado", em vez de ficarem de fora da lista ou
+  ganharem um número inventado.
+- Gráfico de "Revisão de Previsão" reconstruído com **preço real e móvel**:
+  além do caso do Bondinho Aéreo (preço muda pela data de COMPRA), foi
+  adicionado o caso do Alpen Park (preço muda pela **data de VISITA**
+  escolhida no calendário — R$158,90 até 02/ago, R$148,90 depois).
+- Duas abas novas com visualizações temporais "fora da caixa":
+  - **Calendário de Preços**: heatmap estilo GitHub para o preço dinâmico
+    diário do Olivas de Gramado (padrão semanal + exceções de D0 e evento).
+  - **Comparativo entre Concorrentes**: ranking horizontal do maior preço
+    observado por atrativo.
+
 ## O que tem aqui
 
 - `index.html` — dashboard estático (React + Recharts + Tailwind via CDN, sem build step),
-  seguindo o mesmo padrão do dashboard já em produção para o Rio de Janeiro
-  (repositório do projeto principal `projeto_tarifario`).
+  com 4 abas: Visão Geral, Calendário de Preços, Revisão de Previsão e
+  Comparativo entre Concorrentes. Segue o mesmo padrão do dashboard já em
+  produção para o Rio de Janeiro (repositório do projeto principal
+  `projeto_tarifario`).
 - Identidade visual: fonte **Archivo** (Google Fonts) e cores extraídas das
   CSS custom properties reais do site
   [parquecaracol.com.br/pt/comprar-ingresso](https://parquecaracol.com.br/pt/comprar-ingresso)
@@ -29,7 +47,10 @@ com o Parque do Caracol como atrativo próprio do Grupo Iter.
   da região (jul/2026) — **esta região ainda não tem coletor automatizado**
   rodando (só o Rio de Janeiro coleta hoje). Ver `CONHECIMENTO.md` do
   repositório principal (`projeto_tarifario`) para o detalhe de cada
-  mecanismo por concorrente.
+  mecanismo por concorrente. Dos 24 atrativos/variantes mapeados, **8 já têm
+  preço real observado**; os demais 16 têm o mecanismo de coleta já
+  resolvido em `config_atrativos.py`, mas nenhum valor foi registrado ainda
+  — aparecem na tabela como "sem preço coletado", não com número inventado.
 - Um protótipo de "gráfico de vintages" (revisão de previsão de preço),
   usando o caso real do Bondinho Aéreo (Parques da Serra), cujo reajuste de
   R$120 para R$130 em junho/2026 foi retroativo a todo o calendário futuro.

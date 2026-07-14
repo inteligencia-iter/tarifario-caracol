@@ -26,21 +26,17 @@
 const { useState, useEffect, useMemo } = React;
 const {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-  Legend, BarChart, Bar, Cell
+  Legend, BarChart, Bar, Cell, ReferenceLine
 } = Recharts;
 
 // ---------------------------------------------------------------------------
-// Identidade visual v1 -- cores extraidas das CSS custom properties reais do
+// Identidade visual -- cores extraidas das CSS custom properties reais do
 // site https://parquecaracol.com.br/pt/comprar-ingresso (inspecionado via
 // getComputedStyle em 2026-07-14, nao inventadas):
 //   --primary: #056e39   --primary-light: #259348   --primary-hover: #055e32
 //   --secondary: #fa8316 --dark: #000                --light: #fff
 //   --success: #39b44a   --error: #ec1943            --attention: #facc15
-// Fonte: Archivo (Google Fonts) -- confirmada como a fonte real do site via
-// body { font-family: "Archivo, sans-serif" }. "Americane" (HVD Fonts/Adobe
-// Fonts) foi cogitada mas descartada por nao ser a fonte realmente usada no
-// site do Caracol e por exigir licenca Adobe Fonts -- decisao combinada com
-// o usuario em 2026-07-14.
+// Fonte: Archivo (Google Fonts) -- confirmada como a fonte real do site.
 // ---------------------------------------------------------------------------
 const PRIMARIO = "#056e39";
 const CORES = {
@@ -57,54 +53,172 @@ const CORES = {
   erro: "#ec1943",
   atencao: "#facc15",
   roxo: "#5b4a8a",
-  concorrentes: {
-    "Parque do Caracol (próprio)": PRIMARIO,
-    "Bondinhos Aéreos - Parques da Serra": "#8a7a4a",
-    "Olivas de Gramado": "#1f5c4d",
-    "Terra Mágica Florybal": "#1e4a68",
-    "Alpen Park": "#5b4a8a",
-    "Le Jardin": "#c2185b",
-  },
+  cinza: "#a8a6a0",
 };
 
+// Paleta ciclica para os concorrentes sem cor de marca definida manualmente.
+const PALETA_CICLICA = ["#1f5c4d", "#1e4a68", "#5b4a8a", "#c2185b", "#8a7a4a", "#b45309", "#0f766e", "#7c3aed", "#0369a1", "#9d174d"];
+
+// ---------------------------------------------------------------------------
+// Todos os 24 atrativos mapeados da Serra Gaucha (regioes/config_atrativos.py
+// do projeto principal), com suas variantes/categorias de bilhete. Esta
+// regiao ainda NAO tem coletor automatizado rodando -- os precos abaixo vem
+// da investigacao manual feita ao mapear cada mecanismo (jul/2026), registrada
+// em CONHECIMENTO.md, nao de uma coleta em banco. Por honestidade, todo
+// atrativo/variante cujo preco NAO foi observado numericamente aparece com
+// valor: null e tipo "sem_coleta" -- nao inventamos numero para preencher a
+// tabela. Isso cobre 16 das 24 linhas-atrativo (algumas com mais de uma
+// variante de bilhete, entao a contagem de LINHAS é maior que 24).
+// ---------------------------------------------------------------------------
+const ATRATIVOS = [
+  "Parque do Caracol (próprio)",
+  "Bondinhos Aéreos - Ingresso Regular",
+  "Bondinhos Aéreos - Eagle",
+  "Bondinhos Aéreos - Bondinho + Eagle",
+  "Bondinhos Aéreos - Aerozuum",
+  "Bondinhos Aéreos - Bondinho + Aerozuum",
+  "Bondinhos Aéreos - Combo 3 Atrações",
+  "SkyGlass",
+  "SkyGlass Entrada + Abusado",
+  "Olivas de Gramado",
+  "Olivas de Gramado (Promocional até 13h)",
+  "Mini Mundo",
+  "Space Adventure (NASA) - Avulso",
+  "Space Adventure (NASA) - Planetário",
+  "Space Adventure (NASA) - Promoção Morador",
+  "Space Adventure (NASA) - Ingresso Nave",
+  "Acquamotion",
+  "Terra Mágica Florybal",
+  "Mundo a Vapor",
+  "Alpen Park",
+  "Snowland",
+  "Le Jardin",
+  "Exceed Park",
+  "Pé da Cascata (Brocker Turismo)",
+];
+
 function corConcorrente(nome) {
-  return CORES.concorrentes[nome] || "#999";
+  if (nome === "Parque do Caracol (próprio)") return PRIMARIO;
+  if (nome.startsWith("Olivas de Gramado")) return "#1f5c4d";
+  if (nome.startsWith("Bondinhos Aéreos")) return "#8a7a4a";
+  if (nome === "Terra Mágica Florybal") return "#1e4a68";
+  if (nome === "Alpen Park") return "#5b4a8a";
+  if (nome === "Le Jardin") return "#c2185b";
+  const idx = ATRATIVOS.indexOf(nome);
+  return PALETA_CICLICA[idx % PALETA_CICLICA.length];
 }
 
 function formatarMoeda(v) {
+  if (v == null) return "—";
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-// ---------------------------------------------------------------------------
-// Dados de amostra -- Serra Gaucha ainda nao tem coletor automatizado rodando
-// (so o Rio de Janeiro coleta hoje, ver CONHECIMENTO.md do projeto principal).
-// Os precos abaixo vem da investigacao manual feita ao mapear cada mecanismo
-// em regioes/config_atrativos.py, nao de uma coleta registrada em banco.
-// ---------------------------------------------------------------------------
 const DADOS = {
   gerado_em: "2026-07-14T00:00:00-03:00",
   precos: [
-    { concorrente: "Parque do Caracol (próprio)", produto_nome: "Bilhete Caracol (Turista)", categoria: "Adulto", valor: 134.90 },
-    { concorrente: "Parque do Caracol (próprio)", produto_nome: "Bilhete Gaúcho (Residente RS)", categoria: "Adulto", valor: 67.00 },
-    { concorrente: "Bondinhos Aéreos - Parques da Serra", produto_nome: "Ingresso Regular", categoria: "Inteira", valor: 130.00 },
-    { concorrente: "Olivas de Gramado", produto_nome: "Ingresso Adulto", categoria: "Sexta e Sábado (alta)", valor: 139.00 },
-    { concorrente: "Olivas de Gramado", produto_nome: "Ingresso Adulto", categoria: "Domingo a Quinta (baixa)", valor: 119.00 },
-    { concorrente: "Terra Mágica Florybal", produto_nome: "Passaporte", categoria: "Inteira", valor: 180.00 },
-    { concorrente: "Terra Mágica Florybal", produto_nome: "Passaporte", categoria: "Demais categorias", valor: 90.00 },
-    { concorrente: "Alpen Park", produto_nome: "Passaporte (13m+)", categoria: "Alta temporada (jul-2 ago)", valor: 158.90 },
-    { concorrente: "Alpen Park", produto_nome: "Passaporte (13m+)", categoria: "Baixa temporada (a partir de 3 ago)", valor: 148.90 },
-    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Adulto 13-59", valor: 35.00 },
-    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Idoso 60+ / PCD", valor: 25.00 },
-    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Kids 7-12", valor: 25.00 },
-    { concorrente: "Le Jardin", produto_nome: "Visitação", categoria: "Kids 0-6", valor: 0.00 },
+    // Parque do Caracol (proprio) -- api_json_aberta, segmentacao por residencia
+    { concorrente: "Parque do Caracol (próprio)", eProprio: true, produto_nome: "Bilhete Caracol", categoria: "Turista (Brasileiro/Estrangeiro)", valor: 134.90, tipo: "flat" },
+    { concorrente: "Parque do Caracol (próprio)", eProprio: true, produto_nome: "Bilhete Gaúcho", categoria: "Gaúcho / Residente RS", valor: 67.00, tipo: "flat" },
+    { concorrente: "Parque do Caracol (próprio)", eProprio: true, produto_nome: "—", categoria: "Morador Canela/Gramado", valor: null, tipo: "sem_coleta", nota: "só aparece produto \"Corajoso\" (atração à parte); sem bilhete-base coletado" },
+
+    // Bondinhos Aereos - 6 variantes PWI, so a Regular tem preco observado
+    { concorrente: "Bondinhos Aéreos - Ingresso Regular", eProprio: false, produto_nome: "Ingresso Regular", categoria: "Inteira (10-59 anos)", valor: 130.00, tipo: "reajuste_retroativo", nota: "reajustado de R$120 em jun/2026, retroativo a todo o calendário futuro" },
+    { concorrente: "Bondinhos Aéreos - Eagle", eProprio: false, produto_nome: "Eagle", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Bondinhos Aéreos - Bondinho + Eagle", eProprio: false, produto_nome: "Combo Bondinho + Eagle", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Bondinhos Aéreos - Aerozuum", eProprio: false, produto_nome: "Aerozuum", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Bondinhos Aéreos - Bondinho + Aerozuum", eProprio: false, produto_nome: "Combo Bondinho + Aerozuum", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Bondinhos Aéreos - Combo 3 Atrações", eProprio: false, produto_nome: "Combo 3 Atrações", categoria: "—", valor: null, tipo: "sem_coleta" },
+
+    { concorrente: "SkyGlass", eProprio: false, produto_nome: "Plataforma", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "SkyGlass Entrada + Abusado", eProprio: false, produto_nome: "Combo Plataforma + Abusado", categoria: "—", valor: null, tipo: "sem_coleta" },
+
+    // Olivas de Gramado -- preco dinamico por dia (ver aba Calendario)
+    { concorrente: "Olivas de Gramado", eProprio: false, produto_nome: "Ingresso Adulto", categoria: "Sexta e Sábado (alta)", valor: 139.00, tipo: "dinamico_dia" },
+    { concorrente: "Olivas de Gramado", eProprio: false, produto_nome: "Ingresso Adulto", categoria: "Domingo a Quinta (baixa)", valor: 119.00, tipo: "dinamico_dia" },
+    { concorrente: "Olivas de Gramado", eProprio: false, produto_nome: "Ingresso Adulto", categoria: "Datas de evento (ex: 01/ago, 14-16/ago)", valor: 149.00, tipo: "dinamico_dia" },
+    { concorrente: "Olivas de Gramado (Promocional até 13h)", eProprio: false, produto_nome: "Ingresso Promocional", categoria: "Fixo (testado 1ª semana jul/2026)", valor: 79.00, tipo: "flat" },
+
+    { concorrente: "Mini Mundo", eProprio: false, produto_nome: "Ingresso", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Space Adventure (NASA) - Avulso", eProprio: false, produto_nome: "Ingresso Avulso", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Space Adventure (NASA) - Planetário", eProprio: false, produto_nome: "Planetário Avulso", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Space Adventure (NASA) - Promoção Morador", eProprio: false, produto_nome: "Promoção Morador", categoria: "Morador (segmentação por residência)", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Space Adventure (NASA) - Ingresso Nave", eProprio: false, produto_nome: "Ingresso Nave", categoria: "—", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Acquamotion", eProprio: false, produto_nome: "Ingresso", categoria: "—", valor: null, tipo: "sem_coleta", nota: "combo cruzado com Snowland (mesmo grupo Gramado Parks)" },
+
+    // Terra Magica Florybal -- flat confirmado (nao varia por data)
+    { concorrente: "Terra Mágica Florybal", eProprio: false, produto_nome: "Passaporte", categoria: "Inteira", valor: 180.00, tipo: "flat" },
+    { concorrente: "Terra Mágica Florybal", eProprio: false, produto_nome: "Passaporte", categoria: "Demais categorias", valor: 90.00, tipo: "flat" },
+
+    // Mundo a Vapor -- 5 valores observados em 16/18/19 jul, sem rotulo de categoria confirmado
+    { concorrente: "Mundo a Vapor", eProprio: false, produto_nome: "Plano não identificado 1", categoria: "observado 16-19/jul/2026", valor: 129.00, tipo: "flat", nota: "categoria exata não confirmada na coleta manual" },
+    { concorrente: "Mundo a Vapor", eProprio: false, produto_nome: "Plano não identificado 2", categoria: "observado 16-19/jul/2026", valor: 159.00, tipo: "flat", nota: "categoria exata não confirmada na coleta manual" },
+    { concorrente: "Mundo a Vapor", eProprio: false, produto_nome: "Plano não identificado 3", categoria: "observado 16-19/jul/2026", valor: 109.00, tipo: "flat", nota: "categoria exata não confirmada na coleta manual" },
+    { concorrente: "Mundo a Vapor", eProprio: false, produto_nome: "Plano não identificado 4", categoria: "observado 16-19/jul/2026", valor: 79.90, tipo: "flat", nota: "categoria exata não confirmada na coleta manual" },
+    { concorrente: "Mundo a Vapor", eProprio: false, produto_nome: "Plano não identificado 5", categoria: "observado 16-19/jul/2026", valor: 59.90, tipo: "flat", nota: "categoria exata não confirmada na coleta manual" },
+
+    // Alpen Park -- preco por temporada, calendario real (ver aba Revisao de Previsao)
+    { concorrente: "Alpen Park", eProprio: false, produto_nome: "Passaporte (13m+)", categoria: "Alta temporada (15/jul a 02/ago)", valor: 158.90, tipo: "dinamico_temporada" },
+    { concorrente: "Alpen Park", eProprio: false, produto_nome: "Passaporte (13m+)", categoria: "Baixa temporada (a partir de 03/ago)", valor: 148.90, tipo: "dinamico_temporada" },
+
+    { concorrente: "Snowland", eProprio: false, produto_nome: "Passaporte", categoria: "—", valor: null, tipo: "sem_coleta", nota: "combo cruzado com Acquamotion (mesmo grupo Gramado Parks)" },
+
+    // Le Jardin -- venda somente presencial
+    { concorrente: "Le Jardin", eProprio: false, produto_nome: "Visitação", categoria: "Adulto 13-59", valor: 35.00, tipo: "presencial" },
+    { concorrente: "Le Jardin", eProprio: false, produto_nome: "Visitação", categoria: "Idoso 60+ / PCD", valor: 25.00, tipo: "presencial" },
+    { concorrente: "Le Jardin", eProprio: false, produto_nome: "Visitação", categoria: "Kids 7-12", valor: 25.00, tipo: "presencial" },
+    { concorrente: "Le Jardin", eProprio: false, produto_nome: "Visitação", categoria: "Kids 0-6", valor: 0.00, tipo: "presencial" },
+
+    { concorrente: "Exceed Park", eProprio: false, produto_nome: "Ingresso", categoria: "Segmentação por temporada (SKUs distintos)", valor: null, tipo: "sem_coleta" },
+    { concorrente: "Pé da Cascata (Brocker Turismo)", eProprio: false, produto_nome: "Tour (7 horários de saída)", categoria: "—", valor: null, tipo: "sem_coleta" },
   ],
 };
 
-// Exemplo real de revisao de previsao (vintage chart) -- Bondinho Aereo
-// (Parques da Serra) subiu de R$120 para R$130 em junho/2026, e o reajuste
-// foi RETROATIVO a todo o calendario ate dezembro/2026 (a data de COMPRA
-// determina o preco, nao a data de visita). Ver CONHECIMENTO.md, secao
-// "Preço 'flat que muda de nível' vs. preço por data de visita".
+const RES_TIPO = {
+  flat: { label: "fixo", cor: CORES.textoSuave },
+  dinamico_dia: { label: "dinâmico · dia da semana", cor: CORES.roxo },
+  dinamico_temporada: { label: "dinâmico · temporada", cor: CORES.roxo },
+  reajuste_retroativo: { label: "reajustado (retroativo)", cor: CORES.secundario },
+  presencial: { label: "venda só presencial", cor: CORES.atencao },
+  sem_coleta: { label: "sem preço coletado", cor: CORES.cinza },
+};
+
+// ---------------------------------------------------------------------------
+// Calendario de precos -- Olivas de Gramado (jul-ago/2026). Reconstruido a
+// partir da REGRA documentada em CONHECIMENTO.md (nao um pull bruto dia-a-dia
+// do endpoint, que so foi amostrado pontualmente): Sex/Sab = R$139 (alta);
+// Dom-Qui = R$119 (baixa); excecao D0 confirmada em 14/07 (terca) = R$139 em
+// vez do R$119 esperado; 3a tarifa de evento confirmada em 01/08 (sab) e
+// 14-16/08 (sex-sab-dom) = R$149, sobrescrevendo a regra semanal padrao.
+// ---------------------------------------------------------------------------
+function gerarCalendarioOlivas() {
+  const dias = [];
+  const inicio = new Date(2026, 6, 1); // 1 jul 2026
+  const fim = new Date(2026, 7, 31); // 31 ago 2026
+  const eventosEspeciais = new Set(["2026-08-01", "2026-08-14", "2026-08-15", "2026-08-16"]);
+  for (let d = new Date(inicio); d <= fim; d.setDate(d.getDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    const diaSemana = d.getDay(); // 0=dom .. 6=sab
+    let preco;
+    if (eventosEspeciais.has(iso)) {
+      preco = 149;
+    } else if (iso === "2026-07-14") {
+      preco = 139; // excecao D0 confirmada (terca-feira que "deveria" ser 119)
+    } else if (diaSemana === 5 || diaSemana === 6) {
+      preco = 139; // sexta ou sabado
+    } else {
+      preco = 119; // domingo a quinta
+    }
+    dias.push({ data: new Date(d), iso, diaSemana, preco, evento: eventosEspeciais.has(iso) });
+  }
+  return dias;
+}
+const CALENDARIO_OLIVAS = gerarCalendarioOlivas();
+
+// ---------------------------------------------------------------------------
+// Revisao de previsao (vintage chart) -- Bondinho Aereo: reajuste real e
+// retroativo de R$120 para R$130 em junho/2026 (a DATA DE COMPRA determina o
+// preco, nao a data de visita).
+// ---------------------------------------------------------------------------
 const REVISAO_PREVISAO = {
   produto: "Bondinho Aéreo - Ingresso Regular (Parques da Serra)",
   meses: ["Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"],
@@ -114,13 +228,35 @@ const REVISAO_PREVISAO = {
   ],
 };
 
+// Alpen Park -- preco MOVEL por DATA DE VISITA (nao por data de compra):
+// mesma consulta em 14/07/2026 mostra valores diferentes conforme a data de
+// visita escolhida no calendario -- o oposto do caso do Bondinho Aereo.
+function gerarSerieAlpenPark() {
+  const dias = [];
+  const inicio = new Date(2026, 6, 15);
+  const fim = new Date(2026, 7, 20);
+  for (let d = new Date(inicio); d <= fim; d.setDate(d.getDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    const alta = d < new Date(2026, 7, 3);
+    dias.push({ data: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`, iso, preco: alta ? 158.90 : 148.90, temporada: alta ? "Alta" : "Baixa" });
+  }
+  return dias;
+}
+const SERIE_ALPEN_PARK = gerarSerieAlpenPark();
+
 // ---------------------------------------------------------------------------
 // Layout geral
 // ---------------------------------------------------------------------------
-function Cabecalho() {
+function Cabecalho({ aba, setAba }) {
+  const abas = [
+    { id: "geral", label: "Visão Geral" },
+    { id: "calendario", label: "Calendário de Preços" },
+    { id: "previsao", label: "Revisão de Previsão" },
+    { id: "comparativo", label: "Comparativo entre Concorrentes" },
+  ];
   return (
     <header style={{ backgroundColor: PRIMARIO }}>
-      <div className="max-w-6xl mx-auto px-6 md:px-12 pt-8 pb-4">
+      <div className="max-w-6xl mx-auto px-6 md:px-12 pt-8 pb-0">
         <p className="text-xs tracking-[0.15em] uppercase text-white/80 mb-2">
           Grupo Iter · Inteligência de Mercado
         </p>
@@ -128,10 +264,27 @@ function Cabecalho() {
           Monitor de Tarifário — Serra Gaúcha (Canela/Gramado, RS)
         </h1>
         <p className="text-sm text-white/90 mt-3 max-w-2xl">
-          Acompanhamento de preços de ingressos entre o Parque do Caracol e os
-          principais concorrentes da região. Região mapeada em jul/2026, ainda
-          sem coletor automatizado (ver nota na tabela abaixo).
+          24 atrativos mapeados na região. Ainda sem coletor automatizado (só
+          o Rio de Janeiro coleta hoje) — 8 já têm preço real observado, os
+          demais têm o mecanismo de coleta resolvido, aguardando a primeira
+          rodada automatizada.
         </p>
+        <nav className="flex flex-wrap gap-1 mt-6 -mb-px">
+          {abas.map(a => (
+            <button
+              key={a.id}
+              onClick={() => setAba(a.id)}
+              className={
+                "font-display text-sm px-4 py-2.5 rounded-t-md border-b-2 transition-colors " +
+                (aba === a.id
+                  ? "bg-[#faf9f7] text-[#000000] border-[#faf9f7]"
+                  : "text-white/80 border-transparent hover:text-white hover:bg-white/10")
+              }
+            >
+              {a.label}
+            </button>
+          ))}
+        </nav>
       </div>
     </header>
   );
@@ -151,18 +304,31 @@ function Cartao({ titulo, children, nota }) {
   );
 }
 
+function Selo({ tipo }) {
+  const r = RES_TIPO[tipo] || RES_TIPO.flat;
+  return (
+    <span className="ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded-full whitespace-nowrap" style={{ color: r.cor, backgroundColor: r.cor + "1a" }}>
+      {r.label}
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Tarifário completo, com filtro por atrativo
+// Aba 1 -- Visao Geral: tarifario completo, filtro por atrativo e por status
+// (com preco vs sem coleta), cobrindo os 24 atrativos e todas as variantes.
 // ---------------------------------------------------------------------------
 function TabelaCompleta({ precos }) {
   const [atrativo, setAtrativo] = useState("todos");
-  const atrativos = useMemo(() => [...new Set(precos.map(p => p.concorrente))], [precos]);
+  const [apenasComPreco, setApenasComPreco] = useState(false);
 
   const linhas = useMemo(() => {
     let base = precos;
     if (atrativo !== "todos") base = base.filter(p => p.concorrente === atrativo);
+    if (apenasComPreco) base = base.filter(p => p.valor != null);
     return [...base].sort((a, b) => a.concorrente.localeCompare(b.concorrente) || a.produto_nome.localeCompare(b.produto_nome));
-  }, [precos, atrativo]);
+  }, [precos, atrativo, apenasComPreco]);
+
+  const comPreco = precos.filter(p => p.valor != null).length;
 
   return (
     <div>
@@ -172,10 +338,16 @@ function TabelaCompleta({ precos }) {
           onChange={e => setAtrativo(e.target.value)}
           className="text-xs border border-[#e8e6e0] rounded-md px-2 py-1.5 bg-white"
         >
-          <option value="todos">Todos os atrativos</option>
-          {atrativos.map(a => <option key={a} value={a}>{a}</option>)}
+          <option value="todos">Todos os atrativos ({ATRATIVOS.length})</option>
+          {ATRATIVOS.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
-        <span className="text-xs text-[#5f5e5a] ml-auto">{linhas.length} registro(s)</span>
+        <label className="flex items-center gap-1.5 text-xs text-[#5f5e5a]">
+          <input type="checkbox" checked={apenasComPreco} onChange={e => setApenasComPreco(e.target.checked)} />
+          só com preço coletado
+        </label>
+        <span className="text-xs text-[#5f5e5a] ml-auto">
+          {linhas.length} registro(s) · {comPreco}/{precos.length} com preço real
+        </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -188,47 +360,124 @@ function TabelaCompleta({ precos }) {
             </tr>
           </thead>
           <tbody>
-            {linhas.map((l, i) => {
-              const dinamico = /alta|baixa|Sexta|Domingo/.test(l.categoria);
-              return (
-                <tr key={i} className="border-b border-[#f2f1ec]">
-                  <td className="py-2 pr-4">
-                    <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: corConcorrente(l.concorrente) }}></span>
-                    {l.concorrente}
-                  </td>
-                  <td className="py-2 pr-4 text-[#5f5e5a]">{l.produto_nome}</td>
-                  <td className="py-2 pr-4 text-[#5f5e5a]">
-                    {l.categoria}
-                    {dinamico && (
-                      <span className="ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#ece8f5]" style={{ color: CORES.roxo }}>
-                        dinâmico
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2 text-right font-mono-data">{formatarMoeda(l.valor)}</td>
-                </tr>
-              );
-            })}
+            {linhas.map((l, i) => (
+              <tr key={i} className={"border-b border-[#f2f1ec]" + (l.valor == null ? " opacity-60" : "")}>
+                <td className="py-2 pr-4">
+                  <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: corConcorrente(l.concorrente) }}></span>
+                  {l.concorrente}
+                  {l.eProprio && <span className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#e8f3ec]" style={{ color: PRIMARIO }}>próprio</span>}
+                </td>
+                <td className="py-2 pr-4 text-[#5f5e5a]">{l.produto_nome}</td>
+                <td className="py-2 pr-4 text-[#5f5e5a]">
+                  {l.categoria}
+                  <Selo tipo={l.tipo} />
+                </td>
+                <td className="py-2 text-right font-mono-data">{formatarMoeda(l.valor)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-[#5f5e5a] mt-3 italic">
         Esta região ainda não tem coletor automatizado — os preços vêm da
         investigação manual feita ao mapear cada mecanismo (jul/2026), não de
-        uma coleta registrada em banco. "Dinâmico" indica preço que varia por
-        dia da semana ou temporada.
+        uma coleta registrada em banco. Linhas esmaecidas têm mecanismo de
+        coleta já resolvido em <code>config_atrativos.py</code>, mas nenhum
+        preço foi observado ainda — não foi inventado nenhum valor para
+        preencher a tabela.
       </p>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Revisão de previsão (gráfico de "vintages") -- mostra como a expectativa de
-// preço para datas FUTURAS mudou entre duas consultas em datas diferentes.
-// Ver discussão de estratégia visual: cada linha é "o que o calendário
-// mostrava" numa data de consulta específica, plotada contra a data de
-// visita no eixo X. Essencial para casos como o Bondinho Aéreo, cujo reajuste
-// (R$120→R$130) foi retroativo a todo o calendário futuro.
+// Aba 2 -- Calendario de precos: heatmap estilo "contribuicoes GitHub" para o
+// caso de preco dinamico por dia (Olivas de Gramado), a visualizacao "fora da
+// caixa" pedida para dinamica intrames que uma tabela ou line chart simples
+// nao comunica bem (padrao semanal + excecoes pontuais de uma vez só).
+// ---------------------------------------------------------------------------
+function escalaCor(preco) {
+  if (preco >= 149) return CORES.erro;
+  if (preco >= 139) return CORES.secundario;
+  return CORES.primarioClaro;
+}
+
+function CalendarioHeatmap({ dias }) {
+  const semanas = useMemo(() => {
+    const porSemana = [];
+    let semanaAtual = [];
+    dias.forEach((dia, i) => {
+      if (i === 0) {
+        for (let k = 0; k < dia.diaSemana; k++) semanaAtual.push(null);
+      }
+      semanaAtual.push(dia);
+      if (dia.diaSemana === 6) {
+        porSemana.push(semanaAtual);
+        semanaAtual = [];
+      }
+    });
+    if (semanaAtual.length) porSemana.push(semanaAtual);
+    return porSemana;
+  }, [dias]);
+
+  const [hover, setHover] = useState(null);
+  const nomesDia = ["D", "S", "T", "Q", "Q", "S", "S"];
+
+  return (
+    <div>
+      <div className="flex gap-4 mb-4 text-xs text-[#5f5e5a] flex-wrap">
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm inline-block" style={{ backgroundColor: CORES.primarioClaro }}></span>R$119 (baixa · Dom-Qui)</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm inline-block" style={{ backgroundColor: CORES.secundario }}></span>R$139 (alta · Sex-Sáb, ou D0)</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm inline-block" style={{ backgroundColor: CORES.erro }}></span>R$149 (evento/feriado)</span>
+      </div>
+      <div className="flex gap-4 overflow-x-auto pb-2">
+        <div className="flex flex-col gap-1 text-[10px] text-[#5f5e5a] pt-4 shrink-0">
+          {nomesDia.map((n, i) => <div key={i} className="h-4 flex items-center">{n}</div>)}
+        </div>
+        {semanas.map((semana, si) => (
+          <div key={si} className="flex flex-col gap-1 shrink-0">
+            <div className="text-[9px] text-[#5f5e5a] h-3">
+              {semana[0] && semana[0].data.getDate() <= 7 ? semana[0].data.toLocaleDateString('pt-BR', { month: 'short' }) : ""}
+            </div>
+            {semana.map((dia, di) => (
+              <div
+                key={di}
+                onMouseEnter={() => dia && setHover(dia)}
+                onMouseLeave={() => setHover(null)}
+                className="w-4 h-4 rounded-sm cursor-default"
+                style={{ backgroundColor: dia ? escalaCor(dia.preco) : "transparent", outline: dia && dia.iso === "2026-07-14" ? "1.5px solid " + CORES.roxo : "none" }}
+              ></div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="text-xs text-[#5f5e5a] mt-3 h-4">
+        {hover ? (
+          <span>
+            <strong>{hover.data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</strong>
+            {" — "}{formatarMoeda(hover.preco)}
+            {hover.iso === "2026-07-14" && " (D0: dia da consulta, majorado mesmo sendo dia de semana normal)"}
+            {hover.evento && " (evento/feriado — sobrescreve a regra semanal)"}
+          </span>
+        ) : "Passe o mouse sobre um dia para ver o preço."}
+      </div>
+      <p className="text-xs text-[#5f5e5a] mt-3 italic">
+        Olivas de Gramado, jul–ago/2026. Reconstruído a partir da regra
+        semanal documentada (Sex/Sáb = alta, Dom–Qui = baixa) e das exceções
+        pontuais confirmadas na investigação (dia da consulta majorado; 3ª
+        tarifa em datas de evento). Não é um pull bruto dia-a-dia do endpoint
+        — este ainda não foi ingerido no banco por não haver coletor
+        automatizado rodando para a região.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Aba 3 -- Revisao de previsao: dois fenomenos distintos, lado a lado.
+// (a) vintage chart — preco muda por DATA DE COMPRA (Bondinho Aereo, real).
+// (b) preco por DATA DE VISITA dentro de uma unica consulta (Alpen Park,
+//     real, sazonalidade que so aparece no calendario do site).
 // ---------------------------------------------------------------------------
 function GraficoRevisaoPrevisao({ dados }) {
   const serie = dados.meses.map((mes, i) => {
@@ -247,7 +496,7 @@ function GraficoRevisaoPrevisao({ dados }) {
           </span>
         ))}
       </div>
-      <ResponsiveContainer width="100%" height={280}>
+      <ResponsiveContainer width="100%" height={260}>
         <LineChart data={serie} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={CORES.linha} />
           <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CORES.textoSuave }} label={{ value: "Data de visita (futura)", position: "insideBottom", offset: -4, fontSize: 11, fill: CORES.textoSuave }} />
@@ -259,11 +508,81 @@ function GraficoRevisaoPrevisao({ dados }) {
         </LineChart>
       </ResponsiveContainer>
       <p className="text-xs text-[#5f5e5a] mt-3 italic">
-        Exemplo real: o {dados.produto} subiu de R$120 para R$130 em junho/2026,
-        e o reajuste foi retroativo a todo o calendário futuro (a data de
-        COMPRA determina o preço, não a data de visita escolhida). Esse tipo
-        de gráfico só fica útil com 3+ coletas semanais reais no histórico —
-        aqui está ilustrado com as duas datas de consulta conhecidas.
+        Caso real: o {dados.produto} subiu de R$120 para R$130 em junho/2026,
+        e o reajuste foi retroativo a todo o calendário futuro — a data de
+        COMPRA determina o preço, não a data de visita escolhida. Precisa de
+        3+ coletas semanais reais no histórico para ficar totalmente
+        automático; aqui são as duas datas de consulta conhecidas.
+      </p>
+    </div>
+  );
+}
+
+function GraficoPrecoPorDataDeVisita({ serie }) {
+  const dataCorte = serie.find(d => d.temporada === "Baixa");
+  return (
+    <div>
+      <div className="flex flex-wrap gap-4 mb-4 text-xs text-[#5f5e5a]">
+        <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 inline-block" style={{ backgroundColor: CORES.secundario }}></span>Alta temporada (R$158,90)</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 inline-block border-t border-dashed" style={{ borderColor: CORES.primarioClaro }}></span>Baixa temporada (R$148,90)</span>
+      </div>
+      <ResponsiveContainer width="100%" height={220}>
+        <LineChart data={serie} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={CORES.linha} />
+          <XAxis dataKey="data" tick={{ fontSize: 11, fill: CORES.textoSuave }} interval={4} label={{ value: "Data de visita escolhida (consulta única em 14/07/2026)", position: "insideBottom", offset: -4, fontSize: 11, fill: CORES.textoSuave }} />
+          <YAxis domain={[140, 165]} tick={{ fontSize: 12, fill: CORES.textoSuave }} tickFormatter={v => `R$${v}`} />
+          <Tooltip formatter={(v) => formatarMoeda(v)} contentStyle={{ fontSize: 13, borderRadius: 8 }} />
+          {dataCorte && <ReferenceLine x={dataCorte.data} stroke={CORES.roxo} strokeDasharray="4 4" label={{ value: "início baixa temporada", fontSize: 10, fill: CORES.roxo, position: "top" }} />}
+          <Line type="stepAfter" dataKey="preco" stroke={CORES.primario} strokeWidth={2.5} dot={false} />
+        </LineChart>
+      </ResponsiveContainer>
+      <p className="text-xs text-[#5f5e5a] mt-3 italic">
+        Caso real: Alpen Park (13m+). Diferente do Bondinho Aéreo, aqui o
+        preço muda pela DATA DE VISITA escolhida no calendário, não pela data
+        de compra — mesma consulta em 14/07/2026 mostra R$158,90 para
+        qualquer visita até 02/08 e R$148,90 a partir de 03/08 (baixa
+        temporada). Confirmado via clique real no calendário do site; o
+        preço estático da página (sem escolher data) mostrava só o valor de
+        baixa temporada, desatualizado durante a alta.
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Aba 4 -- Comparativo entre concorrentes: ranking do "ingresso adulto
+// padrao" entre quem ja tem preco real coletado, destacando o proprio.
+// ---------------------------------------------------------------------------
+function GraficoComparativo({ precos }) {
+  const dadosRanking = useMemo(() => {
+    const relevantes = precos.filter(p => p.valor != null && p.tipo !== "presencial");
+    const porAtrativo = {};
+    relevantes.forEach(p => {
+      if (!porAtrativo[p.concorrente] || p.valor > porAtrativo[p.concorrente].valor) {
+        porAtrativo[p.concorrente] = p;
+      }
+    });
+    return Object.values(porAtrativo).sort((a, b) => b.valor - a.valor);
+  }, [precos]);
+
+  return (
+    <div>
+      <ResponsiveContainer width="100%" height={Math.max(280, dadosRanking.length * 34)}>
+        <BarChart data={dadosRanking} layout="vertical" margin={{ top: 8, right: 40, left: 8, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={CORES.linha} horizontal={false} />
+          <XAxis type="number" tick={{ fontSize: 11, fill: CORES.textoSuave }} tickFormatter={v => `R$${v}`} />
+          <YAxis type="category" dataKey="concorrente" width={220} tick={{ fontSize: 11, fill: CORES.textoSuave }} />
+          <Tooltip formatter={(v) => formatarMoeda(v)} contentStyle={{ fontSize: 13, borderRadius: 8 }} />
+          <Bar dataKey="valor" radius={[0, 4, 4, 0]}>
+            {dadosRanking.map((d, i) => <Cell key={i} fill={corConcorrente(d.concorrente)} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+      <p className="text-xs text-[#5f5e5a] mt-3 italic">
+        Maior preço observado por atrativo (entre variantes com venda online
+        e preço coletado), ordenado do mais caro ao mais barato. Só inclui
+        quem já tem número real — atrativos sem coleta ainda ficam de fora do
+        ranking em vez de aparecer com valor inventado.
       </p>
     </div>
   );
@@ -273,22 +592,45 @@ function GraficoRevisaoPrevisao({ dados }) {
 // App
 // ---------------------------------------------------------------------------
 function App() {
+  const [aba, setAba] = useState("geral");
   return (
     <div>
-      <Cabecalho />
+      <Cabecalho aba={aba} setAba={setAba} />
       <main className="max-w-6xl mx-auto px-6 md:px-12 py-8 space-y-6">
-        <Cartao titulo="Tarifário — Parque do Caracol e concorrentes">
-          <TabelaCompleta precos={DADOS.precos} />
-        </Cartao>
+        {aba === "geral" && (
+          <Cartao titulo="Tarifário completo — Parque do Caracol e os 23 concorrentes mapeados">
+            <TabelaCompleta precos={DADOS.precos} />
+          </Cartao>
+        )}
 
-        <Cartao titulo="Revisão de previsão de preço (protótipo v1)" nota="gráfico de vintages — cada linha é uma data de consulta">
-          <GraficoRevisaoPrevisao dados={REVISAO_PREVISAO} />
-        </Cartao>
+        {aba === "calendario" && (
+          <Cartao titulo="Calendário de preços — Olivas de Gramado" nota="visualização estilo heatmap de contribuições">
+            <CalendarioHeatmap dias={CALENDARIO_OLIVAS} />
+          </Cartao>
+        )}
+
+        {aba === "previsao" && (
+          <div className="space-y-6">
+            <Cartao titulo="Revisão de previsão de preço (vintages)" nota="cada linha é uma data de consulta">
+              <GraficoRevisaoPrevisao dados={REVISAO_PREVISAO} />
+            </Cartao>
+            <Cartao titulo="Preço por data de visita" nota="uma única consulta, calendário completo">
+              <GraficoPrecoPorDataDeVisita serie={SERIE_ALPEN_PARK} />
+            </Cartao>
+          </div>
+        )}
+
+        {aba === "comparativo" && (
+          <Cartao titulo="Ranking de preço entre concorrentes" nota="maior tarifa observada por atrativo">
+            <GraficoComparativo precos={DADOS.precos} />
+          </Cartao>
+        )}
 
         <footer className="text-xs text-[#5f5e5a] text-center pt-6 pb-4 mt-6 border-t border-[#e8e6e0]">
-          Protótipo v1 — cores e fonte extraídas do site real do Parque do Caracol
-          (parquecaracol.com.br) em 14/07/2026. Dados de concorrentes são
-          investigação manual, não coleta automatizada.
+          Protótipo v2 — cores e fonte extraídas do site real do Parque do
+          Caracol (parquecaracol.com.br) em 14/07/2026. Dados de concorrentes
+          são investigação manual (jul/2026), não coleta automatizada — 8 de
+          24 atrativos têm preço real observado.
         </footer>
       </main>
     </div>
